@@ -66,8 +66,17 @@ export default function EditBookingModal({
   const [dropoff, setDropoff] = useState<PlaceValue>({ address: initialDropoff.address, lat: booking.dropoff_lat, lng: booking.dropoff_lng });
   const [pickupDoor, setPickupDoor] = useState(initialPickup.door);
   const [dropoffDoor, setDropoffDoor] = useState(initialDropoff.door);
-  const [vias, setVias] = useState<PlaceValue[]>(
-    (booking.via_points ?? []).filter((v) => v.address).map((v) => ({ address: v.address, lat: v.lat, lng: v.lng }))
+  // Each stop keeps its own door / flat number (split out of the saved address).
+  const [vias, setVias] = useState<(PlaceValue & { door: string })[]>(() =>
+    (booking.via_points ?? [])
+      .filter((v) => v.address)
+      .map((v) => {
+        const s = splitDoor(v.address);
+        return { address: s.address, door: s.door, lat: v.lat, lng: v.lng };
+      })
+  );
+  const [initialViaAddresses] = useState(() =>
+    JSON.stringify((booking.via_points ?? []).filter((v) => v.address).map((v) => splitDoor(v.address).address))
   );
   const [asap, setAsap] = useState(!booking.scheduled_at);
   const [when, setWhen] = useState(toLocalInput(booking.scheduled_at));
@@ -96,7 +105,7 @@ export default function EditBookingModal({
   const priceAffecting =
     pickup.address !== initialPickup.address ||
     dropoff.address !== initialDropoff.address ||
-    JSON.stringify(vias.map((v) => v.address)) !== JSON.stringify((booking.via_points ?? []).filter((v) => v.address).map((v) => v.address)) ||
+    JSON.stringify(vias.map((v) => v.address)) !== initialViaAddresses ||
     categoryId !== booking.vehicle_category_id ||
     childSeat !== !!booking.child_seat ||
     asap !== !booking.scheduled_at ||
@@ -115,7 +124,9 @@ export default function EditBookingModal({
     customer_email: email || null,
     pickup: { ...pickup, address: withDoor(pickupDoor, pickup.address) },
     dropoff: { ...dropoff, address: withDoor(dropoffDoor, dropoff.address) },
-    via_points: vias.filter((v) => v.address.trim()),
+    via_points: vias
+      .filter((v) => v.address.trim())
+      .map((v) => ({ address: withDoor(v.door, v.address), lat: v.lat, lng: v.lng })),
     scheduled_at: asap ? null : when ? new Date(when).toISOString() : null,
     vehicle_category_id: categoryId,
     passengers,
@@ -219,9 +230,12 @@ export default function EditBookingModal({
                     icon={CircleDot}
                     iconClass="text-gray-400"
                     value={v.address}
-                    onChange={(a) => setVias((vs) => vs.map((x, j) => (j === i ? { address: a, lat: null, lng: null } : x)))}
-                    onSelect={(p) => setVias((vs) => vs.map((x, j) => (j === i ? p : x)))}
+                    onChange={(a) => setVias((vs) => vs.map((x, j) => (j === i ? { address: a, lat: null, lng: null, door: x.door } : x)))}
+                    onSelect={(p) => setVias((vs) => vs.map((x, j) => (j === i ? { ...p, door: x.door } : x)))}
                   />
+                  <div className="mt-2">
+                    <DoorInput value={v.door} onChange={(d) => setVias((vs) => vs.map((x, j) => (j === i ? { ...x, door: d } : x)))} />
+                  </div>
                 </div>
                 <button
                   onClick={() => setVias((vs) => vs.filter((_, j) => j !== i))}
@@ -233,7 +247,7 @@ export default function EditBookingModal({
               </div>
             ))}
             <button
-              onClick={() => setVias((vs) => [...vs, { address: "", lat: null, lng: null }])}
+              onClick={() => setVias((vs) => [...vs, { address: "", lat: null, lng: null, door: "" }])}
               className="flex items-center gap-1.5 text-sm font-semibold text-brand-600"
             >
               <Plus className="h-4 w-4" /> Add stop

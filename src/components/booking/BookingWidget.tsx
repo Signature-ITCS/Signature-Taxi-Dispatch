@@ -59,9 +59,12 @@ interface Quote {
   total: number;
 }
 
+/** A stop, with its own door / flat number (staff). */
+type Via = PlaceValue & { door?: string };
+
 interface Journey {
   pickup: PlaceValue;
-  vias: PlaceValue[];
+  vias: Via[];
   dropoff: PlaceValue;
   km: number | null;
   min: number | null;
@@ -212,7 +215,7 @@ function bookingError(code: string | undefined, status: number | undefined, staf
     return staff ? "This company account is switched off (Plan & billing)." : "Online booking is temporarily unavailable. Please call us to book.";
   const m: Record<string, string> = {
     category_unavailable: UNAVAILABLE,
-    scheduled_too_soon: "A pre-booked pickup must be at least 30 minutes from now. Choose a later time, or book it for Now.",
+    scheduled_too_soon: "That pickup time has already passed. Choose a later time, or book it for Now.",
     invalid_phone: "That phone number doesn't look right. Check it and try again.",
     invalid_email: "That email address doesn't look right. Check it or leave it empty.",
     missing_fields: "The phone number, vehicle and journey are all needed.",
@@ -356,7 +359,8 @@ export default function BookingWidget({
   const [minDT, setMinDT] = useState("");
   useEffect(() => {
     const update = () => {
-      const d = new Date(Date.now() + 30 * 60000);
+      // Any time from now: no booking buffer (app_settings.booking.min_advance_minutes = 0).
+      const d = new Date(Date.now());
       const p = (n: number) => String(n).padStart(2, "0");
       setMinDT(`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`);
     };
@@ -495,7 +499,7 @@ export default function BookingWidget({
     dropoff_address: withDoor(j.dropoffDoor, j.dropoff.address),
     dropoff_lat: j.dropoff.lat,
     dropoff_lng: j.dropoff.lng,
-    via_points: j.vias.map((v) => ({ address: v.address, lat: v.lat, lng: v.lng })),
+    via_points: j.vias.map((v) => ({ address: withDoor(v.door, v.address), lat: v.lat, lng: v.lng })),
     distance_km: j.km,
     duration_min: j.min,
     scheduled_at: at,
@@ -810,7 +814,11 @@ export default function BookingWidget({
                             dropoff: { ...(reversed ? j.pickup : j.dropoff), address: to.address },
                             pickupDoor: from.door,
                             dropoffDoor: to.door,
-                            vias: reversed ? [...j.vias].reverse() : j.vias,
+                            // The stops, in order (other way round for Reverse), each with its door split out.
+                            vias: (reversed ? [...j.vias].reverse() : j.vias).map((v) => {
+                              const s = splitDoor(v.address);
+                              return { ...v, address: s.address, door: s.door };
+                            }),
                             km: null,
                             min: null,
                           });
@@ -1381,7 +1389,9 @@ function JourneyFields({ journey, onChange, doors = false }: { journey: Journey;
   const setDropoff = (p: PlaceValue) => onChange({ ...journey, dropoff: p, km: null, min: null });
   const addVia = () => onChange({ ...journey, vias: [...journey.vias, empty], km: null, min: null });
   const setVia = (i: number, p: PlaceValue) =>
-    onChange({ ...journey, vias: journey.vias.map((v, idx) => (idx === i ? p : v)), km: null, min: null });
+    onChange({ ...journey, vias: journey.vias.map((v, idx) => (idx === i ? { ...p, door: v.door } : v)), km: null, min: null });
+  const setViaDoor = (i: number, door: string) =>
+    onChange({ ...journey, vias: journey.vias.map((v, idx) => (idx === i ? { ...v, door: door.slice(0, 60) } : v)) });
   const removeVia = (i: number) =>
     onChange({ ...journey, vias: journey.vias.filter((_, idx) => idx !== i), km: null, min: null });
 
@@ -1417,6 +1427,14 @@ function JourneyFields({ journey, onChange, doors = false }: { journey: Journey;
           >
             <X className="h-4 w-4" />
           </button>
+          {doors && (
+            <input
+              value={v.door ?? ""}
+              onChange={(e) => setViaDoor(i, e.target.value)}
+              placeholder={`Door / flat no. at stop ${i + 1} (optional)`}
+              className="ml-7 mt-2 w-[calc(100%-1.75rem)] rounded-lg border border-dashed border-gray-200 px-3 py-1.5 text-sm outline-none placeholder:text-gray-400 focus:border-brand-400"
+            />
+          )}
         </div>
       ))}
 

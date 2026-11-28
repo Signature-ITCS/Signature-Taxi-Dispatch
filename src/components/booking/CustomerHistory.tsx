@@ -137,7 +137,9 @@ export default function CustomerHistory({
               {j.fare != null && <span>{money(Number(j.fare))}</span>}
             </p>
             <p className="mt-0.5 line-clamp-1 text-ink-950"><MapPin className="mr-1 inline h-3 w-3 text-brand-500" /><Addr value={j.pickup.address} /></p>
-            {j.vias.length > 0 && <p className="line-clamp-1 text-xs text-gray-500">via {j.vias.map((v) => v.address).join(" · ")}</p>}
+            {j.vias.map((v, i) => (
+              <p key={i} className="line-clamp-1 text-xs text-gray-500">· stop {i + 1}: <Addr value={v.address} /></p>
+            ))}
             <p className="line-clamp-1 text-ink-950"><Navigation className="mr-1 inline h-3 w-3" /><Addr value={j.dropoff.address} /></p>
             <div className="mt-1.5 flex gap-1.5">
               <button type="button" onClick={() => onTrip(j, false)} className="flex items-center gap-1 rounded-lg bg-brand-600 px-2 py-1 text-xs font-semibold text-white hover:bg-brand-700">

@@ -26,6 +26,14 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
         ],
       },
+      // Dashboards, sign-in and the other private areas stay out of search
+      // results (from Black Falcon 15211cb). Same list as app/robots.ts; the
+      // public booking and marketing pages are still indexed.
+      {
+        source:
+          "/:area(api|admin|dispatch|master|account|security|partner|partners|driver|login|auth|track|booking|print|install|embed)/:rest*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
     ];
   },
 };
